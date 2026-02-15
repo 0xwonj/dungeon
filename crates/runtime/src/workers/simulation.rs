@@ -14,7 +14,7 @@ use tracing::{debug, error, warn};
 use crate::api::{Result, RuntimeError};
 use crate::events::{Event, EventBus, GameStateEvent};
 use crate::handlers::HandlerCriticality;
-use crate::oracle::OracleManager;
+use crate::oracle::OracleBundle;
 use crate::providers::SystemActionProvider;
 
 /// Commands that can be sent to the simulation worker
@@ -31,6 +31,11 @@ pub enum Command {
     },
     /// Query the current game state (read-only).
     QueryState { reply: oneshot::Sender<GameState> },
+    /// Restore game state from a checkpoint (load game).
+    RestoreState {
+        state: GameState,
+        reply: oneshot::Sender<Result<()>>,
+    },
 }
 
 /// Background task that processes gameplay commands.
@@ -42,7 +47,7 @@ pub enum Command {
 /// This follows the "functional core, imperative shell" principle.
 pub struct SimulationWorker {
     state: GameState,
-    oracles: OracleManager,
+    oracles: OracleBundle,
     command_rx: mpsc::Receiver<Command>,
     event_bus: EventBus,
     system_provider: SystemActionProvider,
@@ -52,7 +57,7 @@ impl SimulationWorker {
     /// Creates a new simulation worker.
     pub fn new(
         state: GameState,
-        oracles: OracleManager,
+        oracles: OracleBundle,
         command_rx: mpsc::Receiver<Command>,
         event_bus: EventBus,
         system_provider: SystemActionProvider,
@@ -101,6 +106,12 @@ impl SimulationWorker {
             Command::QueryState { reply } => {
                 if reply.send(self.state.clone()).is_err() {
                     debug!("QueryState reply channel closed (caller dropped)");
+                }
+            }
+            Command::RestoreState { state, reply } => {
+                let result = self.handle_restore_state(state);
+                if reply.send(result).is_err() {
+                    debug!("RestoreState reply channel closed (caller dropped)");
                 }
             }
         }
@@ -167,7 +178,7 @@ impl SimulationWorker {
     fn execute_action_impl(
         action: &Action,
         state: &mut GameState,
-        oracles: &OracleManager,
+        oracles: &OracleBundle,
         event_bus: &EventBus,
     ) -> std::result::Result<game_core::StateDelta, ExecuteError> {
         // Capture state before execution
@@ -200,6 +211,29 @@ impl SimulationWorker {
         }));
 
         Ok(delta)
+    }
+
+    /// Restores the game state from a checkpoint (load game).
+    ///
+    /// Replaces the current game state entirely with the loaded state.
+    /// Publishes a StateRestored event to notify subscribers.
+    fn handle_restore_state(&mut self, state: GameState) -> Result<()> {
+        let old_nonce = self.state.nonce();
+        let new_nonce = state.nonce();
+
+        // Replace the entire state
+        self.state = state;
+
+        // Publish event
+        self.event_bus
+            .publish(Event::GameState(GameStateEvent::StateRestored {
+                from_nonce: old_nonce,
+                to_nonce: new_nonce,
+            }));
+
+        tracing::info!("Game state restored: nonce {} → {}", old_nonce, new_nonce);
+
+        Ok(())
     }
 
     /// Handles player/NPC action with full workflow:
@@ -432,22 +466,38 @@ impl SimulationWorker {
             }
         };
 
-        if phase == TransitionPhase::PreValidate {
-            debug!(
-                target: "runtime::worker",
-                action = ?action,
-                phase = phase.as_str(),
-                error = %message,
-                "Action rejected during pre-validate"
-            );
-        } else {
-            error!(
-                target: "runtime::worker",
-                action = ?action,
-                phase = phase.as_str(),
-                error = %message,
-                "Action execution failed"
-            );
+        // Log at appropriate level based on phase
+        // Pre-validate failures are expected (e.g., trying to move into walls)
+        // Apply phase failures during normal gameplay are also common for NPCs
+        match phase {
+            TransitionPhase::PreValidate => {
+                debug!(
+                    target: "runtime::worker",
+                    action = ?action,
+                    phase = phase.as_str(),
+                    error = %message,
+                    "Action rejected during pre-validate"
+                );
+            }
+            TransitionPhase::Apply => {
+                // NPC movement failures are common and not errors
+                debug!(
+                    target: "runtime::worker",
+                    action = ?action,
+                    phase = phase.as_str(),
+                    error = %message,
+                    "Action failed during apply"
+                );
+            }
+            TransitionPhase::PostValidate => {
+                warn!(
+                    target: "runtime::worker",
+                    action = ?action,
+                    phase = phase.as_str(),
+                    error = %message,
+                    "Action failed post-validate (state may be inconsistent)"
+                );
+            }
         }
 
         // Publish ActionFailed event to GameState topic

@@ -21,12 +21,14 @@
 //! - `types`: Core types (CharacterAction, ActionInput, ActionResult)
 //! - `execute`: Action execution pipeline (resolve targets + apply effects)
 //! - `system`: System actions (PrepareTurn, ActionCost, Activation)
+//! - `root`: Action root computation for ZK proofs
 
 pub mod effect;
 pub mod error;
 pub mod execute;
 pub mod formula;
 pub mod profile;
+pub mod root;
 pub mod system;
 pub mod targeting;
 pub mod types;
@@ -34,11 +36,14 @@ pub mod types;
 // Re-export commonly used types
 pub use effect::{
     ActionEffect, Condition, Displacement, EffectKind, ExecutionPhase, InteractionType,
+    RestoreResourceEffect,
 };
 pub use error::{ActionError, ActivationError, DeactivateError, RemoveFromWorldError, TurnError};
 pub use execute::{EffectContext, apply, post_validate, pre_validate};
 pub use formula::Formula;
 pub use profile::{ActionKind, ActionProfile, ActionTag, Requirement, ResourceCost};
+#[cfg(feature = "serde")]
+pub use root::compute_actions_root;
 pub use system::{ActivationAction, DeactivateAction, PrepareTurnAction, RemoveFromWorldAction};
 pub use targeting::TargetingMode;
 pub use types::{
@@ -135,8 +140,8 @@ impl Action {
         let base_cost = match self {
             Action::Character(action) => {
                 // Get base cost from action profile
-                env.tables()
-                    .expect("TablesOracle must be available for action cost calculation")
+                env.actions()
+                    .expect("ActionOracle must be available for action cost calculation")
                     .action_profile(action.kind)
                     .base_cost
             }

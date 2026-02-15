@@ -16,8 +16,8 @@ pub fn score_for_attack(
     target: EntityId,
     ctx: &AiContext,
 ) -> u32 {
-    let profile = match ctx.env.tables() {
-        Ok(tables) => tables.action_profile(kind),
+    let profile = match ctx.env.actions() {
+        Ok(actions) => actions.action_profile(kind),
         Err(_) => return 0,
     };
 
@@ -25,7 +25,7 @@ pub fn score_for_attack(
     if profile.tags.contains(&game_core::ActionTag::Attack) {
         // Check if input targets the right entity/direction
         match input {
-            ActionInput::Entity(id) if *id == target => 100, // Perfect match
+            ActionInput::Target(id) if *id == target => 100, // Perfect match
             ActionInput::Direction(dir) => {
                 // Check if direction points towards target
                 if let Some(my_pos) = ctx.my_position() {
@@ -88,8 +88,8 @@ pub fn score_for_flee(
     threat: EntityId,
     ctx: &AiContext,
 ) -> u32 {
-    let profile = match ctx.env.tables() {
-        Ok(tables) => tables.action_profile(kind),
+    let profile = match ctx.env.actions() {
+        Ok(actions) => actions.action_profile(kind),
         Err(_) => return 0,
     };
 
@@ -151,12 +151,20 @@ pub fn score_for_heal_self(_kind: ActionKind, _input: &ActionInput, _ctx: &AiCon
 }
 
 /// Scores actions for the Idle goal.
-pub fn score_for_idle(kind: ActionKind, _input: &ActionInput, _ctx: &AiContext) -> u32 {
-    // Wait is best for idling
-    if kind == ActionKind::Wait {
-        100
+pub fn score_for_idle(kind: ActionKind, _input: &ActionInput, ctx: &AiContext) -> u32 {
+    let profile = match ctx.env.actions() {
+        Ok(actions) => actions.action_profile(kind),
+        Err(_) => return 30,
+    };
+
+    // When idle, prefer some variety over just waiting
+    // Movement actions get higher scores to encourage wandering/patrolling
+    if profile.tags.contains(&game_core::ActionTag::Movement) {
+        60 // Encourage movement when idle (wandering)
+    } else if kind == ActionKind::Wait {
+        50 // Wait is acceptable but not preferred
     } else {
-        30 // Other actions are acceptable but not preferred
+        30 // Other actions are acceptable
     }
 }
 
@@ -167,8 +175,8 @@ pub fn score_for_move_to(
     target_pos: Position,
     ctx: &AiContext,
 ) -> u32 {
-    let profile = match ctx.env.tables() {
-        Ok(tables) => tables.action_profile(kind),
+    let profile = match ctx.env.actions() {
+        Ok(actions) => actions.action_profile(kind),
         Err(_) => return 0,
     };
 
@@ -205,8 +213,8 @@ pub fn score_for_protect_ally(
     ally: EntityId,
     ctx: &AiContext,
 ) -> u32 {
-    let profile = match ctx.env.tables() {
-        Ok(tables) => tables.action_profile(kind),
+    let profile = match ctx.env.actions() {
+        Ok(actions) => actions.action_profile(kind),
         Err(_) => return 0,
     };
 
@@ -214,7 +222,7 @@ pub fn score_for_protect_ally(
     // // Healing the ally
     // if kind == ActionKind::Heal {
     //     match input {
-    //         ActionInput::Entity(id) if *id == ally => 100,
+    //         ActionInput::Target(id) if *id == ally => 100,
     //         _ => 50,
     //     }
     // }
