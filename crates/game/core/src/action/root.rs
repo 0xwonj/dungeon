@@ -16,14 +16,6 @@ use super::Action;
 ///
 /// A 32-byte SHA-256 hash of the serialized actions
 ///
-/// # Production Migration
-///
-/// When integrating with Walrus storage:
-/// 1. Store action sequence on Walrus, get blob_id
-/// 2. Use blob_id directly as actions_root
-/// 3. On-chain verification checks blob_id matches proof
-/// 4. Verifiers can fetch actions from Walrus using blob_id
-///
 /// # Serialization
 ///
 /// Requires the `serde` feature. Works in both std and no_std (zkvm) environments.

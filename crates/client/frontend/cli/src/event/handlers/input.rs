@@ -192,21 +192,6 @@ where
                 self.render(terminal)?;
                 Ok(false)
             }
-            KeyAction::UploadToWalrus => {
-                self.handle_upload_to_walrus().await?;
-                self.render(terminal)?;
-                Ok(false)
-            }
-            KeyAction::SubmitProof => {
-                self.handle_submit_proof().await?;
-                self.render(terminal)?;
-                Ok(false)
-            }
-            KeyAction::CreateSession => {
-                self.handle_create_session().await?;
-                self.render(terminal)?;
-                Ok(false)
-            }
             KeyAction::None => Ok(false),
         }
     }
@@ -346,24 +331,8 @@ where
                     .filter(|b| !matches!(b.status, ActionBatchStatus::InProgress))
                     .collect();
 
-                // Fetch blockchain session info (if available)
-                #[cfg(feature = "sui")]
-                let session_info = match self.runtime_handle.get_blockchain_session_info().await {
-                    Ok(info) => info,
-                    Err(e) => {
-                        self.consumer
-                            .message_log_mut()
-                            .push_text(format!("Failed to fetch session info: {}", e));
-                        None
-                    }
-                };
-
                 // Enter save menu mode with finalized checkpoints
-                self.app_state.enter_save_menu(
-                    batches,
-                    #[cfg(feature = "sui")]
-                    session_info,
-                );
+                self.app_state.enter_save_menu(batches);
             }
             Err(e) => {
                 self.consumer
@@ -380,15 +349,11 @@ where
         use crate::state::AppMode;
 
         match &mut self.app_state.mode {
-            AppMode::StartScreen(start_state) => {
-                if start_state.selected > 0 {
-                    start_state.selected -= 1;
-                }
+            AppMode::StartScreen(start_state) if start_state.selected > 0 => {
+                start_state.selected -= 1;
             }
-            AppMode::SaveMenu(menu_state) => {
-                if menu_state.selected_index > 0 {
-                    menu_state.selected_index -= 1;
-                }
+            AppMode::SaveMenu(menu_state) if menu_state.selected_index > 0 => {
+                menu_state.selected_index -= 1;
             }
             _ => {}
         }
@@ -405,10 +370,10 @@ where
                     start_state.selected += 1;
                 }
             }
-            AppMode::SaveMenu(menu_state) => {
-                if menu_state.selected_index < menu_state.saved_states.len().saturating_sub(1) {
-                    menu_state.selected_index += 1;
-                }
+            AppMode::SaveMenu(menu_state)
+                if menu_state.selected_index < menu_state.saved_states.len().saturating_sub(1) =>
+            {
+                menu_state.selected_index += 1;
             }
             _ => {}
         }
@@ -504,220 +469,9 @@ where
         Ok(())
     }
 
-    /// Handle upload to Walrus (W key in SaveMenu).
-    pub(in crate::event) async fn handle_upload_to_walrus(&mut self) -> Result<()> {
-        #[cfg(not(feature = "sui"))]
-        {
-            Ok(())
-        }
-
-        #[cfg(feature = "sui")]
-        {
-            use crate::state::AppMode;
-            use runtime::ActionBatchStatus;
-
-            if let AppMode::SaveMenu(menu_state) = &self.app_state.mode {
-                if menu_state.saved_states.is_empty() {
-                    return Ok(());
-                }
-
-                // Get selected state and its associated batch
-                let selected_state = &menu_state.saved_states[menu_state.selected_index];
-
-                if let Some(batch_idx) = selected_state.batch_index {
-                    if let Some(batch) = menu_state.action_batches.get(batch_idx) {
-                        // Check if upload is available (must be Proven)
-                        let can_upload = matches!(batch.status, ActionBatchStatus::Proven { .. });
-
-                        if !can_upload {
-                            self.app_state.save_menu_log.push_text(format!(
-                                "Cannot upload to Walrus for batch at nonce {} (status: {:?})",
-                                batch.start_nonce, batch.status
-                            ));
-                            return Ok(());
-                        }
-
-                        // Upload to Walrus
-                        self.app_state.save_menu_log.push_text(format!(
-                            "Uploading action log for batch {} → {} to Walrus...",
-                            batch.start_nonce, batch.end_nonce
-                        ));
-
-                        #[cfg(feature = "sui")]
-                        {
-                            match self
-                                .runtime_handle
-                                .upload_to_walrus(batch.start_nonce)
-                                .await
-                            {
-                                Ok((blob_object_id, walrus_blob_id)) => {
-                                    self.app_state.save_menu_log.push_text(format!(
-                                    "✓ Uploaded to Walrus successfully!\nBlob Object: {}\nWalrus ID: {}",
-                                    blob_object_id,
-                                    walrus_blob_id
-                                ));
-
-                                    // Refresh menu state to show updated batch status
-                                    if let Err(e) = self.refresh_save_menu().await {
-                                        tracing::warn!(
-                                            "Failed to refresh save menu after upload: {}",
-                                            e
-                                        );
-                                    }
-                                }
-                                Err(e) => {
-                                    self.app_state
-                                        .save_menu_log
-                                        .push_text(format!("✗ Failed to upload to Walrus: {}", e));
-                                }
-                            }
-                        }
-                    } else {
-                        self.app_state
-                            .save_menu_log
-                            .push_text("No associated proof batch found".to_string());
-                    }
-                } else {
-                    self.app_state
-                        .save_menu_log
-                        .push_text("No associated proof batch for this state".to_string());
-                }
-            }
-
-            Ok(())
-        }
-    }
-
-    /// Handle submit proof (S key in SaveMenu).
-    pub(in crate::event) async fn handle_submit_proof(&mut self) -> Result<()> {
-        #[cfg(not(feature = "sui"))]
-        {
-            Ok(())
-        }
-
-        #[cfg(feature = "sui")]
-        {
-            use crate::state::AppMode;
-            use runtime::ActionBatchStatus;
-
-            if let AppMode::SaveMenu(menu_state) = &self.app_state.mode {
-                if menu_state.saved_states.is_empty() {
-                    return Ok(());
-                }
-
-                // Get selected state and its associated batch
-                let selected_state = &menu_state.saved_states[menu_state.selected_index];
-
-                if let Some(batch_idx) = selected_state.batch_index {
-                    if let Some(batch) = menu_state.action_batches.get(batch_idx) {
-                        // Check if submission is available (must be BlobUploaded)
-                        let can_submit =
-                            matches!(batch.status, ActionBatchStatus::BlobUploaded { .. });
-
-                        if !can_submit {
-                            self.app_state.save_menu_log.push_text(format!(
-                                "Cannot submit proof for batch at nonce {} (status: {:?})",
-                                batch.start_nonce, batch.status
-                            ));
-                            return Ok(());
-                        }
-
-                        // Submit to blockchain
-                        self.app_state.save_menu_log.push_text(format!(
-                            "Submitting proof for batch {} → {} to blockchain...",
-                            batch.start_nonce, batch.end_nonce
-                        ));
-
-                        #[cfg(feature = "sui")]
-                        {
-                            match self
-                                .runtime_handle
-                                .submit_to_blockchain(batch.start_nonce)
-                                .await
-                            {
-                                Ok(tx_digest) => {
-                                    self.app_state.save_menu_log.push_text(format!(
-                                        "✓ Submitted to blockchain successfully!\nTx Digest: {}",
-                                        tx_digest
-                                    ));
-
-                                    // Refresh menu state to show updated batch status
-                                    if let Err(e) = self.refresh_save_menu().await {
-                                        tracing::warn!(
-                                            "Failed to refresh save menu after submit: {}",
-                                            e
-                                        );
-                                    }
-                                }
-                                Err(e) => {
-                                    self.app_state.save_menu_log.push_text(format!(
-                                        "✗ Failed to submit to blockchain: {}",
-                                        e
-                                    ));
-                                }
-                            }
-                        }
-                    } else {
-                        self.app_state
-                            .save_menu_log
-                            .push_text("No associated proof batch found".to_string());
-                    }
-                } else {
-                    self.app_state
-                        .save_menu_log
-                        .push_text("No associated proof batch for this state".to_string());
-                }
-            }
-
-            Ok(())
-        }
-    }
-
-    /// Handle create session on blockchain (C key in SaveMenu).
-    pub(in crate::event) async fn handle_create_session(&mut self) -> Result<()> {
-        #[cfg(not(feature = "sui"))]
-        {
-            Ok(())
-        }
-
-        #[cfg(feature = "sui")]
-        {
-            use crate::state::AppMode;
-
-            if !matches!(self.app_state.mode, AppMode::SaveMenu(_)) {
-                return Ok(());
-            }
-
-            self.app_state
-                .save_menu_log
-                .push_text("Creating session on blockchain using state 0...".to_string());
-
-            match self.runtime_handle.create_session_on_blockchain().await {
-                Ok(session_object_id) => {
-                    self.app_state.save_menu_log.push_text(format!(
-                        "✓ Session created successfully!\nSession Object ID: {}",
-                        session_object_id
-                    ));
-
-                    // Refresh menu state to show updated session info
-                    if let Err(e) = self.refresh_save_menu().await {
-                        tracing::warn!("Failed to refresh save menu after session creation: {}", e);
-                    }
-                }
-                Err(e) => {
-                    self.app_state
-                        .save_menu_log
-                        .push_text(format!("✗ Failed to create session: {}", e));
-                }
-            }
-
-            Ok(())
-        }
-    }
-
     /// Refresh Save Menu state with latest batch data from runtime.
     ///
-    /// Used after blockchain operations (upload/submit) to show updated status immediately.
+    /// Used after local proof state changes to show updated status immediately.
     pub(in crate::event) async fn refresh_save_menu(&mut self) -> Result<()> {
         use crate::state::AppMode;
         use runtime::ActionBatchStatus;
@@ -734,25 +488,8 @@ where
                         .filter(|b| !matches!(b.status, ActionBatchStatus::InProgress))
                         .collect();
 
-                    // Fetch blockchain session info (if available)
-                    #[cfg(feature = "sui")]
-                    let session_info = match self.runtime_handle.get_blockchain_session_info().await
-                    {
-                        Ok(info) => info,
-                        Err(e) => {
-                            self.app_state
-                                .save_menu_log
-                                .push_text(format!("Failed to fetch session info: {}", e));
-                            None
-                        }
-                    };
-
                     // Re-enter save menu with updated batches, preserving selection
-                    self.app_state.enter_save_menu(
-                        batches,
-                        #[cfg(feature = "sui")]
-                        session_info,
-                    );
+                    self.app_state.enter_save_menu(batches);
 
                     // Restore selected index (capped at new list length)
                     if let AppMode::SaveMenu(new_state) = &mut self.app_state.mode {

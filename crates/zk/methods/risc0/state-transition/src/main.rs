@@ -11,7 +11,7 @@
 //! 1. oracle_root       (32 bytes) - Commitment to static game content
 //! 2. seed_commitment   (32 bytes) - Commitment to RNG seed
 //! 3. prev_state_root   (32 bytes) - State hash before execution
-//! 4. actions_root      (32 bytes) - Commitment to action sequence (Walrus blob_id)
+//! 4. actions_root      (32 bytes) - Commitment to action sequence
 //! 5. new_state_root    (32 bytes) - State hash after execution
 //! 6. new_nonce         (8 bytes)  - Action counter after execution
 //!
@@ -21,12 +21,12 @@
 //!
 //! # Two-Stage Verification
 //!
-//! **Stage 1 (On-chain):** Groth16 proof verification with journal_digest
+//! **Stage 1:** Groth16 proof verification with journal_digest
 //! - Verifies proof is valid
 //! - Verifies journal_digest matches proof
 //! - This proves: "Some valid execution produced this journal digest"
 //!
-//! **Stage 2 (On-chain):** Journal content verification
+//! **Stage 2:** Journal content verification
 //! - Verifies provided journal data hashes to journal_digest
 //! - Extracts and validates individual fields from journal
 //! - This proves: "The journal contains these specific values"
@@ -67,7 +67,7 @@
 //! Batch proving is more efficient than individual action proofs:
 //! - Single proof for N actions instead of N proofs
 //! - Amortizes proof generation overhead across all actions
-//! - Reduces on-chain verification cost (one proof to verify)
+//! - Reduces verifier overhead (one proof to verify)
 //! - Maintains same security guarantees as individual proofs
 //!
 //! # Delta Optimization
@@ -114,7 +114,7 @@ pub fn main() {
     // Compute previous state root (state before execution)
     let prev_state_root = state.compute_state_root();
 
-    // Compute actions root (commitment to action sequence - simulates Walrus blob_id)
+    // Compute actions root (commitment to action sequence)
     let actions_root = compute_actions_root(&actions);
 
     // ========================================================================
@@ -164,7 +164,7 @@ pub fn main() {
     //
     // This order MUST match:
     // - Host-side journal parsing in crates/zk/src/zkvm/risc0.rs
-    // - On-chain verification in contracts/move/sources/proof_verifier.move
+    // - External verifier adapters that consume these journal values
     //
     // IMPORTANT: We manually concatenate all fields into a single 168-byte array
     // and commit it as raw bytes to avoid bincode serialization overhead.

@@ -7,14 +7,12 @@
 //! This binary is the composition root that assembles:
 //! 1. Runtime (game logic) via RuntimeBuilder
 //! 2. Frontend (UI) - CLI, GUI, etc.
-//! 3. Blockchain (optional) - Sui, Ethereum, etc.
 //!
 //! All components are built independently and injected into the Client container.
 //!
 //! # Features
 //!
 //! - `cli`: Terminal-based UI (default)
-//! - `sui`: Sui blockchain integration (optional)
 //! - `risc0`, `sp1`, `stub`, `arkworks`: ZK backend selection
 //!
 //! # Examples
@@ -22,9 +20,6 @@
 //! ```bash
 //! # CLI only with SP1 backend
 //! cargo run -p dungeon-client --features "cli,sp1"
-//!
-//! # CLI + Sui blockchain with RISC0 backend
-//! cargo run -p dungeon-client --features "cli,sui,risc0"
 //! ```
 
 use anyhow::Result;
@@ -124,54 +119,6 @@ async fn run_cli() -> Result<()> {
     tracing::info!("ZK proving: {}", runtime_config.enable_proving);
     tracing::info!("Persistence: {}", runtime_config.enable_persistence);
 
-    // 3. Optional: Initialize blockchain clients for manual workflow (Sui feature only)
-    #[cfg(feature = "sui")]
-    let blockchain_clients = {
-        use client_blockchain_sui::{SuiBlockchainClient, SuiConfig, WalrusClient, WalrusNetwork};
-
-        tracing::debug!("Sui feature enabled, attempting to load Sui configuration...");
-
-        match SuiConfig::from_env() {
-            Ok(sui_config) => {
-                tracing::info!(
-                    "Sui configuration loaded: network={}",
-                    sui_config.network_name()
-                );
-
-                match SuiBlockchainClient::new(sui_config).await {
-                    Ok(sui_client) => {
-                        tracing::info!("Sui blockchain client initialized successfully");
-
-                        // Create Walrus client (testnet for now)
-                        let walrus_client = WalrusClient::new(WalrusNetwork::Testnet);
-                        tracing::info!("Walrus client initialized successfully");
-
-                        Some(runtime::BlockchainClients::new(sui_client, walrus_client))
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            "Failed to initialize Sui/Walrus clients: {}. Continuing without blockchain integration.",
-                            e
-                        );
-                        None
-                    }
-                }
-            }
-            Err(e) => {
-                tracing::warn!(
-                    "Sui configuration not found: {}. Continuing without blockchain integration.",
-                    e
-                );
-                None
-            }
-        }
-    };
-
-    #[cfg(not(feature = "sui"))]
-    {
-        tracing::debug!("Blockchain integration disabled (sui feature not enabled)");
-    }
-
     // 4. Build Runtime (independent layer)
     tracing::debug!("Building runtime...");
     let mut runtime_builder = RuntimeBuilder::new().config(runtime_config);
@@ -181,13 +128,6 @@ async fn run_cli() -> Result<()> {
         tracing::info!("Using loaded state for session resumption");
         runtime_builder = runtime_builder.initial_state(state);
     }
-
-    #[cfg(feature = "sui")]
-    let runtime_builder = if let Some(clients) = blockchain_clients {
-        runtime_builder.blockchain_clients(clients)
-    } else {
-        runtime_builder
-    };
 
     let setup = runtime_builder.build().await?;
 

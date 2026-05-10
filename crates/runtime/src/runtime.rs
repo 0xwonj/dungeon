@@ -66,8 +66,8 @@ pub struct ProvingSettings {
 
 /// Session initialization data stored at game creation.
 ///
-/// This structure contains all cryptographic commitments needed for blockchain
-/// session creation and proof verification.
+/// This structure contains the local cryptographic commitments needed for proof
+/// verification and future external adapters.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionInit {
     /// Session ID (timestamp-based)
@@ -82,18 +82,6 @@ pub struct SessionInit {
     pub seed_commitment: [u8; 32],
     /// Initial state root: hash of state_0
     pub initial_state_root: [u8; 32],
-    /// Blockchain-specific data (optional, added after session creation)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub blockchain: Option<BlockchainSessionData>,
-}
-
-/// Blockchain session metadata.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BlockchainSessionData {
-    /// On-chain session object ID
-    pub session_object_id: String,
-    /// Network name (e.g., "testnet", "mainnet")
-    pub network: String,
 }
 
 impl Default for RuntimeConfig {
@@ -188,10 +176,6 @@ pub struct Runtime {
 
     // Oracle bundle (cloned, cheap due to Arc internals)
     oracles: OracleBundle,
-
-    // Blockchain clients (optional, feature-gated)
-    #[cfg(feature = "sui")]
-    blockchain_clients: Option<Arc<crate::blockchain::BlockchainClients>>,
 }
 
 impl Runtime {
@@ -298,8 +282,6 @@ pub struct RuntimeBuilder {
     scenario: Option<Scenario>,
     providers: ProviderRegistry,
     system_provider: Option<SystemActionProvider>,
-    #[cfg(feature = "sui")]
-    blockchain_clients: Option<crate::blockchain::BlockchainClients>,
 }
 
 impl RuntimeBuilder {
@@ -313,8 +295,6 @@ impl RuntimeBuilder {
             scenario: None,
             providers: ProviderRegistry::new(),
             system_provider: None,
-            #[cfg(feature = "sui")]
-            blockchain_clients: None,
         }
     }
 
@@ -417,15 +397,6 @@ impl RuntimeBuilder {
         self
     }
 
-    /// Set blockchain clients for on-chain proof submission (Sui feature only).
-    ///
-    /// This enables the runtime to submit proofs to the blockchain via RuntimeHandle methods.
-    #[cfg(feature = "sui")]
-    pub fn blockchain_clients(mut self, clients: crate::blockchain::BlockchainClients) -> Self {
-        self.blockchain_clients = Some(clients);
-        self
-    }
-
     /// Validate the builder configuration.
     ///
     /// # Validation Rules
@@ -499,8 +470,6 @@ impl RuntimeBuilder {
             scenario,
             providers,
             system_provider,
-            #[cfg(feature = "sui")]
-            blockchain_clients,
         } = self;
 
         let oracles = oracles.ok_or_else(|| RuntimeError::MissingOracles)?;
@@ -550,10 +519,6 @@ impl RuntimeBuilder {
                 event_bus.clone(),
             )?;
 
-        // Wrap blockchain clients in Arc for shared ownership
-        #[cfg(feature = "sui")]
-        let blockchain_clients_arc = blockchain_clients.map(Arc::new);
-
         // Create RuntimeHandle with persistence channel
         let handle = RuntimeHandle::new(
             command_tx.clone(),
@@ -561,9 +526,6 @@ impl RuntimeBuilder {
             event_bus.clone(),
             providers.clone(),
             config.session_id.clone(),
-            persistence.base_dir.clone(),
-            #[cfg(feature = "sui")]
-            blockchain_clients_arc.clone(),
         );
 
         let (prover_worker_handle, proof_metrics) = Self::create_prover_worker(
@@ -584,8 +546,6 @@ impl RuntimeBuilder {
             proof_metrics,
             providers,
             oracles,
-            #[cfg(feature = "sui")]
-            blockchain_clients: blockchain_clients_arc,
         })
     }
 
@@ -798,7 +758,6 @@ impl RuntimeBuilder {
             seed,
             seed_commitment,
             initial_state_root,
-            blockchain: None, // Will be populated after blockchain session creation
         };
 
         // 6. Serialize to pretty JSON

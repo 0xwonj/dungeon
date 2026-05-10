@@ -51,12 +51,6 @@ pub enum KeyAction {
     MenuDown,
     /// Confirm menu selection (SaveMenu load, etc.).
     MenuConfirm,
-    /// Upload action log to Walrus (SaveMenu).
-    UploadToWalrus,
-    /// Submit proof to blockchain (SaveMenu).
-    SubmitProof,
-    /// Create session on blockchain (SaveMenu).
-    CreateSession,
     /// No meaningful command was produced.
     None,
 }
@@ -268,15 +262,12 @@ impl InputHandler {
         }
     }
 
-    /// Handle input in Save Menu mode (arrow keys, Enter, C, W, S, ESC).
+    /// Handle input in Save Menu mode (arrow keys, Enter, ESC).
     fn handle_save_menu_mode(&self, key: KeyEvent) -> KeyAction {
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => KeyAction::MenuUp,
             KeyCode::Down | KeyCode::Char('j') => KeyAction::MenuDown,
             KeyCode::Enter => KeyAction::MenuConfirm,
-            KeyCode::Char('c') | KeyCode::Char('C') => KeyAction::CreateSession,
-            KeyCode::Char('w') | KeyCode::Char('W') => KeyAction::UploadToWalrus,
-            KeyCode::Char('s') | KeyCode::Char('S') => KeyAction::SubmitProof,
             KeyCode::Esc | KeyCode::Char('q') => KeyAction::ExitModal,
             _ => KeyAction::None,
         }

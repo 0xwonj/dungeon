@@ -53,22 +53,17 @@ impl InspectProof {
         for entry in std::fs::read_dir(&proof_dir)? {
             let entry = entry?;
             let path = entry.path();
-            if let Some(filename) = path.file_name().and_then(|n| n.to_str()) {
-                if let Some(stripped) = filename
+            if let Some(filename) = path.file_name().and_then(|n| n.to_str())
+                && let Some(stripped) = filename
                     .strip_prefix("proof_")
                     .and_then(|s| s.strip_suffix(".bin"))
-                {
-                    if let Some((start_str, end_str)) = stripped.split_once('_') {
-                        if let (Ok(start), Ok(end)) =
-                            (start_str.parse::<u64>(), end_str.parse::<u64>())
-                        {
-                            if self.nonce >= start && self.nonce <= end {
-                                proof_path = Some(path);
-                                break;
-                            }
-                        }
-                    }
-                }
+                && let Some((start_str, end_str)) = stripped.split_once('_')
+                && let (Ok(start), Ok(end)) = (start_str.parse::<u64>(), end_str.parse::<u64>())
+                && self.nonce >= start
+                && self.nonce <= end
+            {
+                proof_path = Some(path);
+                break;
             }
         }
 

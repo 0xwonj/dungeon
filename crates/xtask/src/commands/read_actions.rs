@@ -174,7 +174,7 @@ fn find_latest_session(data_dir: &PathBuf) -> Result<String> {
     }
 
     // Sort by modification time (newest first)
-    sessions.sort_by(|a, b| b.1.cmp(&a.1));
+    sessions.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
 
     Ok(sessions[0].0.clone())
 }
@@ -270,7 +270,7 @@ fn print_summary(entries: &[ActionLogEntry]) {
 
     // Sort by count (descending)
     let mut counts: Vec<_> = counts.into_iter().collect();
-    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
 
     println!("{}", style("Action Type Distribution:").bold().yellow());
     for (action_type, count) in counts {

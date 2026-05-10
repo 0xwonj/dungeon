@@ -142,11 +142,7 @@ pub fn extract_events(
                     events.push(GameEvent::HealthThresholdCrossed {
                         entity: actor_change.id,
                         threshold: new_threshold,
-                        hp_percent: if max_hp > 0 {
-                            (new_hp * 100) / max_hp
-                        } else {
-                            0
-                        },
+                        hp_percent: new_hp.saturating_mul(100).checked_div(max_hp).unwrap_or(0),
                     });
                 }
             }

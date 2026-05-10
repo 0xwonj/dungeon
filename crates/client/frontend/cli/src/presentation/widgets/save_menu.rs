@@ -2,7 +2,7 @@
 //!
 //! Two-pane layout:
 //! - Left: Saved states (loadable checkpoints) - Enter to load
-//! - Right: Proof status and blockchain submission
+//! - Right: Local proof status
 
 use ratatui::{
     Frame,
@@ -19,8 +19,8 @@ use client_frontend_core::MessageLog;
 ///
 /// This widget displays a two-pane layout:
 /// - **Left pane**: List of saved states (nonces) - navigate with ↑/↓
-/// - **Right pane**: Load State option + Proof status + Submit to Chain
-/// - **Bottom**: Status log for blockchain operations
+/// - **Right pane**: Load State option + proof status
+/// - **Bottom**: Status log for local proof operations
 pub fn render_fullscreen(
     frame: &mut Frame,
     area: Rect,
@@ -33,7 +33,7 @@ pub fn render_fullscreen(
         .constraints([
             Constraint::Length(3), // Title
             Constraint::Min(0),    // Content (2-pane)
-            Constraint::Length(6), // Status log (blockchain operations)
+            Constraint::Length(6), // Status log
             Constraint::Length(3), // Footer (instructions)
         ])
         .split(area);
@@ -200,80 +200,6 @@ fn render_details_pane(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState
         Line::from(""),
     ];
 
-    // Show session creation option (only if sui feature is enabled)
-    #[cfg(feature = "sui")]
-    {
-        // Only show session management for Genesis state (nonce 0)
-        if selected_state.nonce == 0 {
-            if let Some(session) = &menu_state.session_info {
-                // Session already exists - show info
-                lines.push(Line::from(vec![Span::styled(
-                    "Blockchain Session:",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::UNDERLINED),
-                )]));
-                lines.push(Line::from(""));
-                lines.push(Line::from(vec![
-                    Span::styled("  ID: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        format!("{}...", &session.id[..12]),
-                        Style::default().fg(Color::Cyan),
-                    ),
-                ]));
-                lines.push(Line::from(vec![
-                    Span::styled("  State Root: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        hex::encode(&session.state_root[..4]),
-                        Style::default().fg(Color::Magenta),
-                    ),
-                    Span::styled("...", Style::default().fg(Color::Gray)),
-                ]));
-                lines.push(Line::from(vec![
-                    Span::styled("  Nonce: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        format!("{}", session.nonce),
-                        Style::default().fg(Color::White),
-                    ),
-                ]));
-                lines.push(Line::from(""));
-                lines.push(Line::from(""));
-            } else {
-                // No session - show create option
-                lines.push(Line::from(vec![Span::styled(
-                    "Session Management:",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::UNDERLINED),
-                )]));
-                lines.push(Line::from(""));
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        "  [C] ",
-                        Style::default()
-                            .fg(Color::Green)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        "Create Session on Blockchain",
-                        Style::default().fg(Color::White),
-                    ),
-                ]));
-                lines.push(Line::from(vec![
-                    Span::styled("      ", Style::default()),
-                    Span::styled(
-                        "(Uses state 0 as initial state)",
-                        Style::default()
-                            .fg(Color::DarkGray)
-                            .add_modifier(Modifier::ITALIC),
-                    ),
-                ]));
-                lines.push(Line::from(""));
-                lines.push(Line::from(""));
-            }
-        }
-    }
-
     // Show associated action batch info if available
     if let Some(batch_idx) = selected_state.batch_index {
         if let Some(batch) = menu_state.action_batches.get(batch_idx) {
@@ -302,21 +228,7 @@ fn render_details_pane(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState
             let (status_str, status_color) = match &batch.status {
                 runtime::ActionBatchStatus::Complete => ("Ready for proving", Color::Green),
                 runtime::ActionBatchStatus::Proving => ("Proving in progress...", Color::Yellow),
-                runtime::ActionBatchStatus::Proven { .. } => {
-                    ("Proven (ready to submit)", Color::Cyan)
-                }
-                runtime::ActionBatchStatus::UploadingToWalrus => {
-                    ("Uploading to Walrus...", Color::Yellow)
-                }
-                runtime::ActionBatchStatus::BlobUploaded { .. } => {
-                    ("Blob uploaded to Walrus", Color::LightBlue)
-                }
-                runtime::ActionBatchStatus::SubmittingOnchain { .. } => {
-                    ("Submitting to chain...", Color::Yellow)
-                }
-                runtime::ActionBatchStatus::OnChain { .. } => {
-                    ("Submitted on-chain", Color::Magenta)
-                }
+                runtime::ActionBatchStatus::Proven { .. } => ("Proven", Color::Cyan),
                 runtime::ActionBatchStatus::Failed { .. } => ("Failed", Color::Red),
                 runtime::ActionBatchStatus::InProgress => ("In progress", Color::Gray),
             };
@@ -340,152 +252,6 @@ fn render_details_pane(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState
                     ),
                 ]));
                 lines.push(Line::from(""));
-            }
-
-            // Show blob info if uploaded
-            let blob_info = match &batch.status {
-                runtime::ActionBatchStatus::BlobUploaded {
-                    blob_object_id,
-                    walrus_blob_id,
-                }
-                | runtime::ActionBatchStatus::SubmittingOnchain {
-                    blob_object_id,
-                    walrus_blob_id,
-                }
-                | runtime::ActionBatchStatus::OnChain {
-                    blob_object_id,
-                    walrus_blob_id,
-                    ..
-                } => Some((blob_object_id.as_str(), walrus_blob_id.as_str())),
-                _ => None,
-            };
-
-            if let Some((blob_obj_id, walrus_id)) = blob_info {
-                lines.push(Line::from(vec![
-                    Span::styled("  Walrus Blob: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        &walrus_id[..walrus_id.len().min(12)],
-                        Style::default()
-                            .fg(Color::LightBlue)
-                            .add_modifier(Modifier::ITALIC),
-                    ),
-                    Span::styled("...", Style::default().fg(Color::Gray)),
-                ]));
-                lines.push(Line::from(vec![
-                    Span::styled("  Blob Object: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        &blob_obj_id[..blob_obj_id.len().min(12)],
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::ITALIC),
-                    ),
-                    Span::styled("...", Style::default().fg(Color::Gray)),
-                ]));
-                lines.push(Line::from(""));
-            }
-
-            // Show transaction digest if submitted
-            if let runtime::ActionBatchStatus::OnChain { tx_digest, .. } = &batch.status {
-                lines.push(Line::from(vec![
-                    Span::styled("  Tx Digest: ", Style::default().fg(Color::Gray)),
-                    Span::styled(
-                        &tx_digest[..tx_digest.len().min(12)],
-                        Style::default()
-                            .fg(Color::Magenta)
-                            .add_modifier(Modifier::ITALIC),
-                    ),
-                    Span::styled("...", Style::default().fg(Color::Gray)),
-                ]));
-                lines.push(Line::from(""));
-            }
-
-            // Always show all actions, but gray out unavailable ones
-            lines.push(Line::from(""));
-            lines.push(Line::from(vec![Span::styled(
-                "Actions:",
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::UNDERLINED),
-            )]));
-            lines.push(Line::from(""));
-
-            // [W] Upload to Walrus - only available after Proven AND if sui feature enabled
-            #[cfg(feature = "sui")]
-            let can_upload = matches!(batch.status, runtime::ActionBatchStatus::Proven { .. });
-            #[cfg(not(feature = "sui"))]
-            let can_upload = false;
-
-            lines.push(Line::from(vec![
-                Span::styled(
-                    "  [W] ",
-                    if can_upload {
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    },
-                ),
-                Span::styled(
-                    "Upload to Walrus",
-                    if can_upload {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    },
-                ),
-            ]));
-
-            // [S] Submit to Blockchain - only available after BlobUploaded AND if sui feature enabled
-            #[cfg(feature = "sui")]
-            let can_submit = matches!(
-                batch.status,
-                runtime::ActionBatchStatus::BlobUploaded { .. }
-            );
-            #[cfg(not(feature = "sui"))]
-            let can_submit = false;
-
-            lines.push(Line::from(vec![
-                Span::styled(
-                    "  [S] ",
-                    if can_submit {
-                        Style::default()
-                            .fg(Color::Magenta)
-                            .add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    },
-                ),
-                Span::styled(
-                    "Submit to Blockchain",
-                    if can_submit {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    },
-                ),
-            ]));
-
-            // Old code removed
-            if false {
-                lines.push(Line::from(""));
-                lines.push(Line::from(""));
-                lines.push(Line::from(vec![Span::styled(
-                    "Blockchain Submission:",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::UNDERLINED),
-                )]));
-                lines.push(Line::from(""));
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        "  [S] ",
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled("Submit Proof to Chain", Style::default().fg(Color::White)),
-                ]));
             }
         }
     } else {
@@ -519,14 +285,14 @@ fn render_details_pane(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState
             Block::default()
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(Color::White))
-                .title(" Details & Operations "),
+                .title(" Details "),
         )
         .wrap(Wrap { trim: false });
 
     frame.render_widget(details, area);
 }
 
-/// Render status log showing blockchain operation messages.
+/// Render status log showing save/proof operation messages.
 fn render_status_log(frame: &mut Frame, area: Rect, status_log: &MessageLog) {
     use client_frontend_core::MessageLevel;
 
@@ -558,13 +324,7 @@ fn render_status_log(frame: &mut Frame, area: Rect, status_log: &MessageLog) {
 
 /// Render footer with navigation instructions.
 fn render_footer(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState) {
-    // Gray out blockchain operations if sui feature is disabled
-    #[cfg(feature = "sui")]
-    let (c_color, w_color, s_color, blockchain_enabled) =
-        (Color::Green, Color::Cyan, Color::Magenta, true);
-    #[cfg(not(feature = "sui"))]
-    let (c_color, w_color, s_color, blockchain_enabled) =
-        (Color::DarkGray, Color::DarkGray, Color::DarkGray, false);
+    let _ = menu_state;
 
     let instructions = vec![
         Line::from(""),
@@ -573,42 +333,6 @@ fn render_footer(frame: &mut Frame, area: Rect, menu_state: &SaveMenuState) {
             Span::raw(" Navigate  "),
             Span::styled("ENTER", Style::default().fg(Color::Green)),
             Span::raw(" Load  "),
-            Span::styled("C", Style::default().fg(c_color)),
-            Span::styled(" Create Session  ", {
-                #[cfg(feature = "sui")]
-                {
-                    if blockchain_enabled
-                        && menu_state.selected_index == 0
-                        && menu_state.session_info.is_none()
-                    {
-                        Style::default()
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    }
-                }
-                #[cfg(not(feature = "sui"))]
-                {
-                    Style::default().fg(Color::DarkGray)
-                }
-            }),
-            Span::styled("W", Style::default().fg(w_color)),
-            Span::styled(
-                " Upload  ",
-                if blockchain_enabled {
-                    Style::default()
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                },
-            ),
-            Span::styled("S", Style::default().fg(s_color)),
-            Span::styled(
-                " Submit  ",
-                if blockchain_enabled {
-                    Style::default()
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                },
-            ),
             Span::styled("ESC", Style::default().fg(Color::Red)),
             Span::raw(" Back"),
         ]),

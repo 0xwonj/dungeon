@@ -197,7 +197,6 @@ pub trait ActionLogReader: Send + Sync {
 /// This repository tracks the lifecycle of each batch through various stages:
 /// - InProgress → Complete (PersistenceWorker)
 /// - Complete → Proving → Proven (ProverWorker)
-/// - Proven → OnChain (OnchainWorker)
 ///
 /// Batches are identified by their start_nonce, which is known when the batch is created
 /// and remains constant throughout its lifecycle.

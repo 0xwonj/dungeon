@@ -52,7 +52,7 @@ pub fn find_latest_session() -> Result<String> {
     }
 
     // Sort by timestamp (descending) to get the latest
-    sessions.sort_by(|a, b| b.0.cmp(&a.0));
+    sessions.sort_by_key(|(timestamp, _)| std::cmp::Reverse(*timestamp));
 
     let (_, session_name) = &sessions[0];
     Ok(session_name.clone())

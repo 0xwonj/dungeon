@@ -25,9 +25,9 @@ use crate::STATE_TRANSITION_ELF;
 /// - `mock`: Mock proving for testing (instant, no real proofs)
 ///
 /// ## Proof Mode (`SP1_PROOF_MODE`)
-/// - `compressed` (default): Compressed STARK (~4-5MB, off-chain verification)
-/// - `groth16`: Groth16 SNARK (~260 bytes, on-chain verification, Sui compatible)
-/// - `plonk`: PLONK SNARK (~868 bytes, on-chain, no trusted setup)
+/// - `compressed` (default): Compressed STARK (~4-5MB)
+/// - `groth16`: Groth16 SNARK (~260 bytes)
+/// - `plonk`: PLONK SNARK (~868 bytes, no trusted setup)
 pub struct Sp1Prover {
     oracle_snapshot: OracleSnapshot,
     client: EnvProver,

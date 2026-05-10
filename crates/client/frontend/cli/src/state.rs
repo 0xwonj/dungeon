@@ -74,9 +74,6 @@ pub struct SaveMenuState {
     pub saved_states: Vec<SavedStateInfo>,
     /// Full list of action batches for proof operations.
     pub action_batches: Vec<runtime::ActionBatch>,
-    /// Blockchain session info (if available).
-    #[cfg(feature = "sui")]
-    pub session_info: Option<client_blockchain_sui::contracts::GameSession>,
 }
 
 /// Information about a saved state (loadable checkpoint).
@@ -175,7 +172,7 @@ pub struct AppState {
     pub manual_cursor: Option<CursorState>,
     /// Action hotkey slots (1-9 keys) - user-configurable
     pub action_slots: ActionSlots,
-    /// Save Menu status message log (for blockchain operations).
+    /// Save Menu status message log.
     ///
     /// Persists across Save Menu open/close to maintain operation history.
     pub save_menu_log: MessageLog,
@@ -212,7 +209,7 @@ impl Default for AppState {
             highlighted_entity: None,
             manual_cursor: None,
             action_slots: ActionSlots::new(),
-            save_menu_log: MessageLog::new(50), // Keep last 50 blockchain operation messages
+            save_menu_log: MessageLog::new(50),
         }
     }
 }
@@ -275,11 +272,7 @@ impl AppState {
     }
 
     /// Enters save menu mode with the provided checkpoint list.
-    pub fn enter_save_menu(
-        &mut self,
-        action_batches: Vec<runtime::ActionBatch>,
-        #[cfg(feature = "sui")] session_info: Option<client_blockchain_sui::contracts::GameSession>,
-    ) {
+    pub fn enter_save_menu(&mut self, action_batches: Vec<runtime::ActionBatch>) {
         // Build saved state list from action batch end_nonces
         // (States are saved at the END of each batch, not the start)
         let mut saved_states = Vec::new();
@@ -302,8 +295,6 @@ impl AppState {
             selected_index: 0,
             saved_states,
             action_batches,
-            #[cfg(feature = "sui")]
-            session_info,
         });
         self.manual_cursor = None;
     }

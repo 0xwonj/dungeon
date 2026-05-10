@@ -1,6 +1,6 @@
 //! Client builder with dependency injection pattern.
 
-use crate::{BlockchainClient, Client, Frontend};
+use crate::{Client, Frontend};
 use anyhow::{Context, Result};
 
 /// Builder for constructing a Client with proper validation.
@@ -8,14 +8,12 @@ use anyhow::{Context, Result};
 /// # Design Principles
 ///
 /// - **Required fields**: Runtime and Frontend must be provided
-/// - **Optional fields**: Blockchain client is optional
 /// - **Fail-fast validation**: Missing required fields cause build() to fail
 /// - **Fluent API**: Chainable methods for ergonomic construction
 #[derive(Default)]
 pub struct ClientBuilder {
     runtime: Option<runtime::Runtime>,
     frontend: Option<Box<dyn Frontend>>,
-    blockchain: Option<Box<dyn BlockchainClient>>,
 }
 
 impl ClientBuilder {
@@ -42,16 +40,6 @@ impl ClientBuilder {
         self
     }
 
-    /// Set the blockchain client (optional).
-    ///
-    /// If provided, the client will start a background worker to submit proofs
-    /// to the blockchain. If not provided, proofs will only be stored locally.
-    #[cfg(feature = "sui")]
-    pub fn blockchain(mut self, client: impl BlockchainClient + 'static) -> Self {
-        self.blockchain = Some(Box::new(client));
-        self
-    }
-
     /// Build the Client.
     ///
     /// # Errors
@@ -68,10 +56,6 @@ impl ClientBuilder {
             .frontend
             .context("Frontend is required. Use .frontend() to set it.")?;
 
-        Ok(Client {
-            runtime,
-            frontend,
-            blockchain: self.blockchain,
-        })
+        Ok(Client { runtime, frontend })
     }
 }
