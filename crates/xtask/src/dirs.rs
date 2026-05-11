@@ -69,7 +69,7 @@ pub fn list_sessions(log_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     }
 
     // Sort by modification time (newest first)
-    sessions.sort_by(|a, b| b.2.cmp(&a.2));
+    sessions.sort_by_key(|(_, _, modified)| std::cmp::Reverse(*modified));
 
     // Return without modification time
     Ok(sessions

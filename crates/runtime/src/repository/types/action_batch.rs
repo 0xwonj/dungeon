@@ -4,14 +4,14 @@
 //! Each batch:
 //! - Has a single action log file
 //! - Will be proven together as a single ZK proof
-//! - Maps to one on-chain submission
+//! - Produces local artifacts that external adapters may consume
 //!
 //! # Lifecycle
 //!
 //! ```text
-//! InProgress → Complete → Proving → Proven → UploadingToWalrus → BlobUploaded → SubmittingOnchain → OnChain
-//!     ↓           ↓          ↓         ↓              ↓                ↓                ↓              ↓
-//! PersistenceW   CP      ProverW   ProverW      OnchainW         OnchainW         OnchainW       OnchainW
+//! InProgress → Complete → Proving → Proven
+//!     ↓           ↓          ↓         ↓
+//! PersistenceW   CP      ProverW   ProverW
 //! ```
 //!
 //! # File Path Convention
@@ -34,7 +34,7 @@ use crate::types::{Nonce, SessionId};
 /// An action batch is the fundamental unit for:
 /// - Action log file rotation (one file per batch)
 /// - ZK proof generation (one proof per batch)
-/// - On-chain submission (one transaction per batch)
+/// - Local proof artifact inspection
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActionBatch {
     /// Session ID this batch belongs to
@@ -68,35 +68,6 @@ pub enum ActionBatchStatus {
         proof_file: String,
         /// Proof generation time in milliseconds
         generation_time_ms: u64,
-    },
-
-    /// Uploading action log to Walrus (for on-chain verification)
-    UploadingToWalrus,
-
-    /// Action log successfully uploaded to Walrus
-    BlobUploaded {
-        /// Sui object ID of the Blob (for Move contract calls)
-        blob_object_id: String,
-        /// Walrus blob ID (base64, for HTTP retrieval)
-        walrus_blob_id: String,
-    },
-
-    /// Submitting proof + blob to on-chain contract
-    SubmittingOnchain {
-        /// Sui object ID of the Blob (for reference)
-        blob_object_id: String,
-        /// Walrus blob ID (for reference)
-        walrus_blob_id: String,
-    },
-
-    /// Successfully submitted to on-chain contract
-    OnChain {
-        /// Sui object ID of the Blob (for reference)
-        blob_object_id: String,
-        /// Walrus blob ID (for reference)
-        walrus_blob_id: String,
-        /// Transaction digest on Sui
-        tx_digest: String,
     },
 
     /// Failed at some stage (can be retried)
@@ -195,11 +166,6 @@ impl ActionBatch {
     /// Check if this batch has a proof (Proven status).
     pub fn has_proof(&self) -> bool {
         matches!(self.status, ActionBatchStatus::Proven { .. })
-    }
-
-    /// Check if this batch is on-chain.
-    pub fn is_onchain(&self) -> bool {
-        matches!(self.status, ActionBatchStatus::OnChain { .. })
     }
 
     /// Get proof metadata if available.

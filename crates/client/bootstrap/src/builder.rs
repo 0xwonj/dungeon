@@ -13,8 +13,6 @@ pub struct RuntimeBuilder {
     oracle_factory: Arc<dyn OracleFactory>,
     config: RuntimeConfig,
     initial_state: Option<game_core::GameState>,
-    #[cfg(feature = "sui")]
-    blockchain_clients: Option<runtime::BlockchainClients>,
 }
 
 impl Default for RuntimeBuilder {
@@ -35,8 +33,6 @@ impl RuntimeBuilder {
             oracle_factory: Arc::new(default_factory),
             config: RuntimeConfig::default(),
             initial_state: None,
-            #[cfg(feature = "sui")]
-            blockchain_clients: None,
         }
     }
 
@@ -57,15 +53,6 @@ impl RuntimeBuilder {
     /// If provided, this state will be used instead of creating a new state from scenario.
     pub fn initial_state(mut self, state: game_core::GameState) -> Self {
         self.initial_state = Some(state);
-        self
-    }
-
-    /// Set blockchain clients for manual blockchain operations (Sui feature only).
-    ///
-    /// This enables RuntimeHandle methods for uploading to Walrus and submitting to blockchain.
-    #[cfg(feature = "sui")]
-    pub fn blockchain_clients(mut self, clients: runtime::BlockchainClients) -> Self {
-        self.blockchain_clients = Some(clients);
         self
     }
 
@@ -146,12 +133,6 @@ impl RuntimeBuilder {
         // Set checkpoint interval if provided
         if let Some(interval) = self.config.checkpoint_interval {
             builder = builder.checkpoint_interval(interval);
-        }
-
-        // Set blockchain clients if provided (Sui feature only)
-        #[cfg(feature = "sui")]
-        if let Some(blockchain_clients) = self.blockchain_clients {
-            builder = builder.blockchain_clients(blockchain_clients);
         }
 
         // Build the runtime

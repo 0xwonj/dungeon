@@ -634,7 +634,7 @@ RUST_LOG=debug cargo test --no-default-features --features sp1 -- --nocapture
    - Verify memory usage
 
 3. **On-Chain Integration:**
-   - Deploy SP1 Groth16 verifier on Sui testnet
+   - Verify SP1 Groth16 artifacts with an external verifier adapter
    - Test end-to-end verification
    - Compare gas costs with RISC0
 

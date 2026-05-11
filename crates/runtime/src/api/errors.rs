@@ -53,7 +53,4 @@ pub enum RuntimeError {
 
     #[error("persistence error: {0}")]
     PersistenceError(String),
-
-    #[error("blockchain integration is not enabled")]
-    BlockchainNotEnabled,
 }

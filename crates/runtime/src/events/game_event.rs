@@ -86,7 +86,7 @@ impl HealthThreshold {
         } else if max == 0 {
             Self::Full
         } else {
-            let percent = (current * 100) / max;
+            let percent = current.saturating_mul(100).checked_div(max).unwrap_or(0);
             match percent {
                 100 => Self::Full,
                 75..=99 => Self::Healthy,

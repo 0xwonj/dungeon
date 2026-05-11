@@ -49,10 +49,8 @@ pub fn show_start_screen(
                 KeyCode::Up | KeyCode::Char('k') => {
                     selected = selected.saturating_sub(1);
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
-                    if selected < max_index {
-                        selected += 1;
-                    }
+                KeyCode::Down | KeyCode::Char('j') if selected < max_index => {
+                    selected += 1;
                 }
                 KeyCode::Enter => {
                     if selected == 0 {

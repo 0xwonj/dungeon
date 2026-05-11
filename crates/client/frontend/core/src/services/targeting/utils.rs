@@ -14,11 +14,10 @@ pub fn manhattan_distance(a: Position, b: Position) -> u32 {
 ///
 /// Returns a value in range [0, 100] representing current HP as percentage of max HP.
 pub fn health_percentage(current: u32, maximum: u32) -> u32 {
-    if maximum > 0 {
-        (current * 100) / maximum
-    } else {
-        100 // No max HP means full health (edge case)
-    }
+    current
+        .saturating_mul(100)
+        .checked_div(maximum)
+        .unwrap_or(100)
 }
 
 #[cfg(test)]

@@ -10,7 +10,6 @@ members = [
     "crates/client/bootstrap",
     "crates/client/frontend/core",
     "crates/client/frontend/cli",
-    "crates/client/blockchain/sui",
 
     "crates/xtask",
     "crates/behavior-tree",
@@ -38,7 +37,6 @@ zk = { path = "crates/zk", default-features = false }
 client-bootstrap = { path = "crates/client/bootstrap", default-features = false }
 client-frontend-core = { path = "crates/client/frontend/core", default-features = false }
 client-frontend-cli = { path = "crates/client/frontend/cli", default-features = false }
-client-blockchain-sui = { path = "crates/client/blockchain/sui", default-features = false }
 
 # ----------------------------------------------------------------------------
 # Async Runtime

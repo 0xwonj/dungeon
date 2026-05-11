@@ -89,12 +89,11 @@ impl ProofMetrics {
     /// Calculates average proof generation time.
     pub fn avg_proving_time(&self) -> Duration {
         let generated = self.generated.load(Ordering::Relaxed);
-        if generated == 0 {
-            Duration::ZERO
-        } else {
-            let total_nanos = self.total_proving_time_nanos.load(Ordering::Relaxed);
-            Duration::from_nanos(total_nanos / generated)
-        }
+        self.total_proving_time_nanos
+            .load(Ordering::Relaxed)
+            .checked_div(generated)
+            .map(Duration::from_nanos)
+            .unwrap_or(Duration::ZERO)
     }
 
     /// Returns success rate as a percentage (0-100).

@@ -161,7 +161,7 @@ impl<C> Behavior<C> for UtilitySelector<C> {
             .collect();
 
         // Sort by score (descending)
-        scores.sort_by(|a, b| b.1.cmp(&a.1));
+        scores.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
 
         // Execute highest-scoring option
         if let Some((best_idx, score)) = scores.first()

@@ -9,9 +9,7 @@ mod utils;
 
 use anyhow::Result;
 use clap::Parser;
-use commands::{
-    Clean, ExtractVk, InspectProof, ReadActions, ReadState, SuiKeygen, SuiSetup, TailLogs,
-};
+use commands::{Clean, InspectProof, ReadActions, ReadState, TailLogs};
 
 /// Development tasks for Dungeon project
 #[derive(Parser)]
@@ -39,23 +37,6 @@ enum Command {
 
     /// Inspect and debug ZK proof files
     InspectProof(InspectProof),
-
-    /// Extract SP1 Groth16 VK from proof
-    ExtractVk(ExtractVk),
-
-    /// Sui blockchain commands
-    #[command(subcommand)]
-    Sui(SuiCommand),
-}
-
-/// Sui blockchain deployment commands
-#[derive(Parser)]
-enum SuiCommand {
-    /// Generate a new Sui address and private key
-    Keygen(SuiKeygen),
-
-    /// Setup deployment (register VK, etc.)
-    Setup(SuiSetup),
 }
 
 fn main() -> Result<()> {
@@ -70,10 +51,5 @@ fn main() -> Result<()> {
         Command::ReadState(cmd) => cmd.execute(),
         Command::ReadActions(cmd) => cmd.execute(),
         Command::InspectProof(cmd) => cmd.run(),
-        Command::ExtractVk(cmd) => cmd.execute(),
-        Command::Sui(sui_cmd) => match sui_cmd {
-            SuiCommand::Keygen(cmd) => cmd.execute(),
-            SuiCommand::Setup(cmd) => cmd.execute(),
-        },
     }
 }

@@ -178,7 +178,7 @@ fn find_latest_session(data_dir: &PathBuf) -> Result<String> {
     }
 
     // Sort by modification time (newest first)
-    sessions.sort_by(|a, b| b.1.cmp(&a.1));
+    sessions.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
 
     Ok(sessions[0].0.clone())
 }
