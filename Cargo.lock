@@ -3150,6 +3150,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-protocol"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "game-core",
+ "serde",
+ "sha2",
+ "thiserror 2.0.17",
+]
+
+[[package]]
 name = "gcd"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
